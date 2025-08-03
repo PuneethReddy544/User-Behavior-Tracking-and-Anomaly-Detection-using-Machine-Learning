@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Security Dashboard</title>
+  <link rel="stylesheet" href="/static/css/style.css"/>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/chart.js/dist/Chart.min.css"/>
+
+  <style>
+    body {
+      background: #232323;
+      color: #fff;
+      margin: 0;
+      padding: 0;
+      font-family: Arial, sans-serif;
+      padding-top: 56px; /* Prevent overlap with fixed navbar */
+    }
+
+    nav.navbar {
+      background: #393939;
+      color: #fff;
+      height: 48px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 18px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.10);
+      position: fixed;
+      top: 0;
+      width: 100%;
+      z-index: 1000;
+    }
+
+    .navbar-left {
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -1px;
+    }
+
+    .navbar-links {
+      display: flex;
+      gap: 30px;
+      align-items: center;
+    }
+
+    .navbar-links a {
+      color: #fff;
+      text-decoration: none;
+      font-size: 1rem;
+      opacity: 0.92;
+      transition: opacity 0.2s, border-bottom 0.3s;
+    }
+
+    .navbar-links a:hover {
+      opacity: 1;
+    }
+
+    .navbar-links a.active {
+      font-weight: 600;
+      border-bottom: 2px solid #00e396;
+    }
+
+    .dashboard-container {
+      background: #2d2d2d;
+      color: #fff;
+      border-radius: 10px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+      padding: 28px 40px;
+      margin: 0 auto;
+      max-width: 420px;
+    }
+
+    .dashboard-title {
+      font-size: 26px;
+      font-weight: bold;
+      margin-bottom: 18px;
+      text-align: center;
+    }
+
+    .dashboard-section {
+      margin-bottom: 20px;
+    }
+
+    .dashboard-highlight {
+      color: #ffb300;
+      font-weight: bold;
+    }
+
+    .dashboard-top-row, .dashboard-bottom-row {
+      margin: 10px auto 18px auto;
+      max-width: 540px;
+      padding: 0 8px;
+    }
+
+    .dashboard-top-row {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      align-items: stretch;
+    }
+
+    .dashboard-bottom-row {
+      display: flex;
+      flex-direction: column;
+      gap: 32px;
+    }
+
+    .metric-card, .alert-card {
+      background: #232323;
+      border-radius: 14px;
+      box-shadow: 0 1px 8px rgba(0,0,0,0.18);
+      padding: 22px 18px 14px 18px;
+      text-align: center;
+    }
+
+    .alert-card {
+      padding: 28px 26px 18px 26px;
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- NAVBAR -->
+  <nav class="navbar">
+    <div class="navbar-left">Behavior Tracker</div>
+    <div class="navbar-links">
+      <a href="/" class="">Home</a>
+      <a href="/dashboard" class="active">Dashboard</a>
+      <a href="/about">About</a>
+      <a href="/logout">Logout</a>
+    </div>
+  </nav>
+
+  <!-- TOP ROW -->
+  <div class="dashboard-top-row">
+    <!-- Pie/Doughnut Chart for Human vs Bot Events -->
+    <div class="metric-card" style="padding: 20px 10px 10px 10px;">
+      <div style="font-size:16px; color:#bbb; margin-bottom:8px;">Human vs Bot Events</div>
+      <canvas id="pieHumanBot" width="240" height="240" style="margin:0 auto; display:block;"></canvas>
+    </div>
+    <div class="metric-card">
+      <div style="font-size:16px; color:#bbb; margin-bottom:8px;">Bot Detections</div>
+      <div id="metric-bot-detections" style="font-size:2.1rem; font-weight:700; color:#ff4d4f;">-</div>
+    </div>
+
+    <div class="metric-card">
+      <div style="font-size:16px; color:#bbb; margin-bottom:8px;">Avg. Session Duration</div>
+      <div id="metric-avg-session" style="font-size:2.1rem; font-weight:700; color:#00e396;">-</div>
+      <div style="font-size:13px; color:#888;">minutes</div>
+    </div>
+
+    <div class="alert-card">
+      <div style="font-size:1.5rem; font-weight:700; color:#ff4d4f; margin-bottom:6px;">Recent Alerts & Anomalies</div>
+      <div style="font-size:1.05rem; color:#bbb; margin-bottom:12px;">Bot detections and suspicious activity</div>
+      <div style="margin-bottom:16px;">
+        <span style="font-size:15px; color:#fff; font-weight:600;">Alert mails sent: </span>
+        <span id="mail-count" style="font-size:1.3rem; color:#3fa4ff; font-weight:700;">-</span>
+      </div>
+      <div id="recent-alerts-list" style="max-height:210px; overflow-y:auto; background:#242424; border-radius:8px; padding:10px 8px;">
+        <div style="color:#aaa; font-size:14px; text-align:center;">Loading...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOTTOM ROW -->
+  <div class="dashboard-bottom-row">
+    <div class="dashboard-container">
+      <div class="dashboard-title">Security Dashboard</div>
+
+      <div class="dashboard-section">
+        <span class="dashboard-highlight">Why you were flagged?</span><br />
+        <span id="flag-reason">You were flagged due to <b>unusual typing speed</b>. Our system detected automated (bot-like) activity and logged you out for your security.</span>
+      </div>
+
+      <div class="dashboard-section">
+        <span class="dashboard-highlight">Recent User Activity</span>
+        {% if logs and logs|length > 0 %}
+        <table style="width:100%; margin-top:10px; background:#242424; border-radius:8px;">
+          <thead>
+            <tr style="color:#ffb300;">
+              <th style="padding:6px; text-align:left;">Time</th>
+              <th style="padding:6px; text-align:left;">Event</th>
+              <th style="padding:6px; text-align:left;">Details</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for log in logs %}
+            <tr style="border-bottom:1px solid #333;">
+              <td style="padding:6px; font-size:13px;">{{ log[0] }}</td>
+              <td style="padding:6px; font-size:13px;">{{ log[1] }}</td>
+              <td style="padding:6px; font-size:13px;">{{ log[2] }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+        <div style="color:#aaa; font-size:14px; margin-top:10px;">No recent activity found.</div>
+        {% endif %}
+      </div>
+
+      <div class="dashboard-section">
+        <span class="dashboard-highlight">What can you do?</span>
+        <ul>
+          <li>Try to type at a natural speed</li>
+          <li>If you believe this was a mistake, contact support</li>
+          <li>Review your recent activity for any suspicious actions</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- JS: Mail Count -->
+  <script>
+    fetch('/api/mail_count')
+      .then(r => r.json())
+      .then(data => {
+        document.getElementById('mail-count').textContent = data.mail_count;
+      });
+  </script>
+
+  <!-- JS: Recent Alerts -->
+  <script>
+    fetch('/api/recent_alerts')
+      .then(r => r.json())
+      .then(data => {
+        const list = document.getElementById('recent-alerts-list');
+        if (data.alerts.length === 0) {
+          list.innerHTML = '<div style="color:#aaa; font-size:14px; text-align:center;">No recent alerts found.</div>';
+          return;
+        }
+        list.innerHTML = data.alerts.map(a => `
+          <div style='border-bottom:1px solid #333; padding:7px 0;'>
+            <div style='font-size:13px; color:#ffb300; font-weight:600;'>${a.time}</div>
+            <div style='font-size:14px; color:#3fa4ff;'>${a.email}</div>
+            <div style='font-size:13px; color:#fff;'>${a.details}</div>
+          </div>`).join('');
+      });
+  </script>
+
+  <!-- JS: Dashboard Metrics -->
+  <script>
+    fetch('/api/dashboard_metrics')
+      .then(response => response.json())
+      .then(metrics => {
+        document.getElementById('metric-bot-detections').textContent = metrics.bot_detections;
+        document.getElementById('metric-avg-session').textContent = metrics.avg_session_duration;
+
+        // Pie/Doughnut Chart for Human vs Bot Events
+        const ctxPie = document.getElementById('pieHumanBot');
+        if (ctxPie) {
+          const humanCount = Math.max(0, metrics.total_users - metrics.bot_detections);
+          const botCount = metrics.bot_detections;
+          new Chart(ctxPie, {
+            type: 'doughnut',
+            data: {
+              labels: ['Human', 'Bot'],
+              datasets: [{
+                data: [humanCount, botCount],
+                backgroundColor: ['#3fa4ff', '#ff4d4f'],
+                borderColor: ['#fff', '#fff'],
+                borderWidth: 2
+              }]
+            },
+            options: {
+              responsive: false,
+              plugins: {
+                legend: {
+                  display: true,
+                  labels: { color: '#fff', font: { size: 15 } }
+                },
+                tooltip: {
+                  backgroundColor: '#232323',
+                  titleColor: '#fff',
+                  bodyColor: '#fff',
+                  borderColor: '#444',
+                  borderWidth: 1
+                }
+              }
+            }
+          });
+        }
+      });
+  </script>
+
+  <!-- Chart.js (Optional if you want chart support) -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script>
+    fetch('/api/activity_data')
+      .then(response => response.json())
+      .then(data => {
+        const botCounts = data.counts.map(v => Math.round(v * 0.2));
+        const humanCounts = data.counts.map((v, i) => v - botCounts[i]);
+        const chartElem = document.getElementById('activityChart');
+        if (chartElem) {
+          const ctx = chartElem.getContext('2d');
+          new Chart(ctx, {
+            type: 'line',
+            data: {
+              labels: data.labels,
+              datasets: [
+                {
+                  label: 'Bots',
+                  data: botCounts,
+                  borderColor: '#ff4d4f',
+                  backgroundColor: 'rgba(255,77,79,0.13)',
+                  fill: false,
+                  tension: 0.35,
+                  pointRadius: 3,
+                  pointBackgroundColor: '#ff4d4f',
+                  borderWidth: 3
+                },
+                {
+                  label: 'Humans',
+                  data: humanCounts,
+                  borderColor: '#3fa4ff',
+                  backgroundColor: 'rgba(63,164,255,0.13)',
+                  fill: false,
+                  tension: 0.35,
+                  pointRadius: 3,
+                  pointBackgroundColor: '#3fa4ff',
+                  borderWidth: 3
+                }
+              ]
+            },
+            options: {
+              responsive: true,
+              plugins: {
+                legend: { display: false },
+                title: { display: false },
+                tooltip: {
+                  backgroundColor: '#232323',
+                  titleColor: '#fff',
+                  bodyColor: '#fff',
+                  borderColor: '#444',
+                  borderWidth: 1
+                }
+              },
+              scales: {
+                x: {
+                  ticks: { color: '#bbb', font: { size: 13 } },
+                  grid: { color: '#333' }
+                },
+                y: {
+                  ticks: { color: '#bbb', font: { size: 13 } },
+                  grid: { color: '#333' }
+                }
+              }
+            }
+          });
+        }
+      });
+  </script>
+</body>
+</html>
